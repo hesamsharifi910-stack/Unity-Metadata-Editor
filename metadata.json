@@ -1,0 +1,6 @@
+{
+  "name": "متادیتا ادیتور",
+  "description": "ابزار آفلاین بررسی، جست‌وجو و ویرایش ایمن فایل‌های global-metadata.dat بازی‌های Unity (IL2CPP) با پشتیبانی از استخراج از APK",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

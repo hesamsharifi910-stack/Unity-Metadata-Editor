@@ -23,7 +23,7 @@
     <string name="error_protected_title">فایل محافظت‌شده یا نامعتبر</string>
     <string name="error_protected_generic">این فایل رمزنگاری‌شده، محافظت‌شده یا خراب است و magic number استاندارد IL2CPP (0xFAB11BAF) در آن یافت نشد؛ بنابراین قابل خواندن نیست.</string>
     <string name="error_apk_missing_metadata">فایل global-metadata.dat در مسیر assets/bin/Data/Managed/Metadata/ داخل این APK پیدا نشد.</string>
-    <string name="error_unsupported_version">نسخه متادیتای شناسایی‌شده (%1$d) خارج از بازه پشتیبانی‌شده (۲۴ تا ۳۱) است.</string>
+    <string name="error_unsupported_version">نسخه متادیتای شناسایی‌شده (%1$d) پشتیبانی نمی‌شود. نسخه‌های پشتیبانی‌شده: ۲۴ تا ۳۱ و ۳۹.</string>
     <string name="search_strings_hint">جست‌وجو در متن‌ها یا شاخص…</string>
     <string name="search_symbols_hint">جست‌وجو در نام یا فضای نام…</string>
     <string name="filter_all">همه</string>

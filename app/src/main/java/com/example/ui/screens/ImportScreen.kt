@@ -234,7 +234,7 @@ private fun HeroBannerCard() {
                         icon = Icons.Outlined.OfflineBolt
                     )
                     StatusPill(
-                        text = "v24 – v31",
+                        text = "v24 – v39",
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -269,7 +269,7 @@ private fun FeatureHighlightsCard() {
                 icon = Icons.Outlined.VerifiedUser,
                 tint = MaterialTheme.colorScheme.primary,
                 title = "تشخیص هوشمند ساختار IL2CPP",
-                subtitle = "بررسی magic number (0xFAB11BAF) و جدول‌های هدر برای نسخه‌های ۲۴ تا ۳۱"
+                subtitle = "بررسی magic number (0xFAB11BAF) و جدول‌های هدر برای نسخه‌های ۲۴ تا ۳۹ (شامل Unity 6)"
             )
             HighlightRow(
                 icon = Icons.Outlined.Security,

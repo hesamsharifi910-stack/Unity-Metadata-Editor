@@ -31,7 +31,8 @@ enum class LoadedFileSource {
 }
 
 /**
- * Describes a single `(offset, size)` table entry inside the IL2CPP header.
+ * Describes a single `(offset, size)` pair (v24..v31) or `(offset, size, count)` triple (v39)
+ * table entry inside the IL2CPP header.
  */
 data class MetadataTableInfo(
     val index: Int,
@@ -39,7 +40,8 @@ data class MetadataTableInfo(
     val key: String,
     val offset: Int,
     val size: Int,
-    val isValid: Boolean
+    val isValid: Boolean,
+    val count: Int? = null
 )
 
 /**
@@ -62,8 +64,12 @@ data class MetadataHeader(
     val fieldsOffset: Int,
     val fieldsSize: Int,
     val typeDefinitionsOffset: Int,
-    val typeDefinitionsSize: Int
-)
+    val typeDefinitionsSize: Int,
+    val usesTripleHeader: Boolean = false
+) {
+    val descriptorSize: Int
+        get() = if (usesTripleHeader) 12 else 8
+}
 
 /**
  * A string literal entry decoded from the stringLiteral and stringLiteralData tables.

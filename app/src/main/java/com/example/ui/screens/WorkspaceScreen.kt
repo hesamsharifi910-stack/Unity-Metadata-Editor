@@ -363,8 +363,9 @@ private fun OverviewTab(
                         style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    val headerFormatLabel = if (metadata.header.usesTripleHeader) "سه‌تایی" else "جفتی"
                     Text(
-                        text = "نسخه هدر: ${metadata.header.version} • اندازه هدر: ${metadata.header.headerSize} بایت • گام ساختار: T=${metadata.typeDefStride}B / M=${metadata.methodStride}B / F=${metadata.fieldStride}B",
+                        text = "نسخه هدر: ${metadata.header.version} ($headerFormatLabel) • اندازه هدر: ${metadata.header.headerSize} بایت • گام ساختار: T=${metadata.typeDefStride}B / M=${metadata.methodStride}B / F=${metadata.fieldStride}B",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -527,6 +528,13 @@ private fun OverviewTab(
                             style = MaterialTheme.typography.labelSmall,
                             color = if (table.isValid) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                         )
+                        if (table.count != null) {
+                            Text(
+                                text = "count: ${Formatters.formatCount(table.count)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
                     }
                 }
             }
@@ -894,8 +902,9 @@ private fun FieldsTab(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val typeDisplay = if (field.typeIndex == -1) "—" else field.typeIndex.toString()
                             Text(
-                                text = "#${field.index} • type:${field.typeIndex}",
+                                text = "#${field.index} • type:$typeDisplay",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

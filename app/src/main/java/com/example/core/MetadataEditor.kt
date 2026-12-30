@@ -7,8 +7,10 @@ import java.nio.ByteOrder
  * Performs safe, in-place string literal editing on a copy of the loaded
  * `global-metadata.dat` buffer and verifies structural integrity prior to saving.
  *
- * Stage 1 rule: replacement text MUST be equal or shorter in UTF-8 bytes than the original.
- * Unused trailing bytes are zero-padded and the stringLiteral table's length field is updated.
+ * Stage 1 rule (versions 24..31 and 39): replacement text MUST be equal or shorter in UTF-8 bytes
+ * than the original slot. Unused trailing bytes are zero-padded.
+ * - For v24..v31: the `length` field in the stringLiteral table is also updated.
+ * - For v39: the sentinel offset table is left strictly untouched so subsequent offsets never shift.
  */
 class MetadataEditor {
 
@@ -37,6 +39,7 @@ class MetadataEditor {
         val output = metadata.originalBytes.copyOf()
         val buffer = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
         val header = metadata.header
+        val isV39 = header.version == MetadataParser.VERSION_39
 
         for ((index, newText) in edits) {
             if (index !in metadata.stringLiterals.indices) continue
@@ -52,22 +55,25 @@ class MetadataEditor {
             // Copy replacement UTF-8 bytes
             System.arraycopy(newBytes, 0, output, dataStart, newBytes.size)
             // Zero-pad remaining slack bytes so stale characters cannot leak
+            // and subsequent offsets in v39 remain completely unchanged
             val padStart = dataStart + newBytes.size
             val padEnd = dataStart + item.originalByteLength
             for (p in padStart until padEnd) {
                 output[p] = 0
             }
 
-            // Update length field in stringLiteral table for this entry
-            val tableEntryPos = header.stringLiteralOffset + index * 8
-            buffer.putInt(tableEntryPos, newBytes.size)
+            if (!isV39) {
+                // Update length field in stringLiteral table for v24..v31
+                val tableEntryPos = header.stringLiteralOffset + index * 8
+                buffer.putInt(tableEntryPos, newBytes.size)
 
-            // If another literal aliases the exact same dataIndex, keep its length consistent too
-            if (item.sharedAliasCount > 1) {
-                for (other in metadata.stringLiterals) {
-                    if (other.index != index && other.dataIndex == item.dataIndex) {
-                        val otherEntryPos = header.stringLiteralOffset + other.index * 8
-                        buffer.putInt(otherEntryPos, newBytes.size)
+                // If another literal aliases the exact same dataIndex, keep its length consistent too
+                if (item.sharedAliasCount > 1) {
+                    for (other in metadata.stringLiterals) {
+                        if (other.index != index && other.dataIndex == item.dataIndex) {
+                            val otherEntryPos = header.stringLiteralOffset + other.index * 8
+                            buffer.putInt(otherEntryPos, newBytes.size)
+                        }
                     }
                 }
             }
@@ -101,25 +107,34 @@ class MetadataEditor {
             issues.add("شناسه magic number در هدر فایل نامعتبر است.")
         }
 
-        val versionValid = buffer != null &&
-            buffer.getInt(4) == metadata.header.version &&
-            buffer.getInt(4) in MetadataParser.MIN_SUPPORTED_VERSION..MetadataParser.MAX_SUPPORTED_VERSION
+        val version = buffer?.getInt(4)
+        val versionValid = version != null &&
+            version == metadata.header.version &&
+            MetadataParser.isSupportedVersion(version)
         if (!versionValid) {
-            issues.add("نسخه متادیتا در هدر تغییر کرده یا نامعتبر است.")
+            issues.add("نسخه متادیتا در هدر تغییر کرده یا پشتیبانی نمی‌شود.")
         }
 
+        val isV39 = metadata.header.usesTripleHeader
+        val descSize = metadata.header.descriptorSize
         var tablesInBounds = true
         if (buffer != null) {
             for (table in metadata.header.tables) {
-                val pos = 8 + table.index * 8
-                if (pos + 8 > editedBytes.size) {
+                val pos = 8 + table.index * descSize
+                if (pos + descSize > editedBytes.size) {
                     tablesInBounds = false
                     issues.add("هدر جدول ${table.key} خارج از محدوده فایل است.")
                     break
                 }
                 val off = buffer.getInt(pos)
                 val sz = buffer.getInt(pos + 4)
-                if (off != table.offset || sz != table.size || off < 0 || sz < 0 ||
+                val countOk = if (isV39) {
+                    val cnt = buffer.getInt(pos + 8)
+                    cnt == table.count && cnt >= 0
+                } else {
+                    true
+                }
+                if (!countOk || off != table.offset || sz != table.size || off < 0 || sz < 0 ||
                     off.toLong() + sz.toLong() > editedBytes.size.toLong()
                 ) {
                     tablesInBounds = false
@@ -133,16 +148,20 @@ class MetadataEditor {
 
         var literalsInBounds = true
         if (buffer != null && tablesInBounds) {
-            val count = metadata.header.stringLiteralSize / 8
-            val maxDataSize = metadata.header.stringLiteralDataSize.toLong()
-            for (i in 0 until count) {
-                val pos = metadata.header.stringLiteralOffset + i * 8
-                val len = buffer.getInt(pos).toUInt().toLong()
-                val idx = buffer.getInt(pos + 4).toLong()
-                if (idx < 0 || len < 0 || idx + len > maxDataSize) {
-                    literalsInBounds = false
-                    issues.add("مدخل متن #$i پس از ویرایش از محدوده داده خارج شده است.")
-                    break
+            if (isV39) {
+                literalsInBounds = verifyStringLiteralOffsetsV39(metadata, editedBytes, buffer, issues)
+            } else {
+                val count = metadata.header.stringLiteralSize / 8
+                val maxDataSize = metadata.header.stringLiteralDataSize.toLong()
+                for (i in 0 until count) {
+                    val pos = metadata.header.stringLiteralOffset + i * 8
+                    val len = buffer.getInt(pos).toUInt().toLong()
+                    val idx = buffer.getInt(pos + 4).toLong()
+                    if (idx < 0 || len < 0 || idx + len > maxDataSize) {
+                        literalsInBounds = false
+                        issues.add("مدخل متن #$i پس از ویرایش از محدوده داده خارج شده است.")
+                        break
+                    }
                 }
             }
         } else {
@@ -159,6 +178,48 @@ class MetadataEditor {
             appliedEditCount = appliedEditCount,
             issues = issues
         )
+    }
+
+    private fun verifyStringLiteralOffsetsV39(
+        metadata: ParsedMetadata,
+        editedBytes: ByteArray,
+        buffer: ByteBuffer,
+        issues: MutableList<String>
+    ): Boolean {
+        val header = metadata.header
+        if (header.stringLiteralSize == 0) return true
+        if (header.stringLiteralSize % 4 != 0) {
+            issues.add("اندازه جدول stringLiteral در نسخه ۳۹ مضرب ۴ نیست.")
+            return false
+        }
+
+        val tableStart = header.stringLiteralOffset
+        val tableEnd = tableStart + header.stringLiteralSize
+        if (tableEnd > editedBytes.size || tableEnd > metadata.originalBytes.size) {
+            issues.add("جدول stringLiteral در نسخه ۳۹ خارج از محدوده فایل است.")
+            return false
+        }
+
+        // Ensure no offset in the v39 sentinel table was shifted or modified.
+        for (i in tableStart until tableEnd) {
+            if (editedBytes[i] != metadata.originalBytes[i]) {
+                issues.add("جدول آفست متن‌های نسخه ۳۹ تغییر کرده است و ساختار sentinel ایمن نیست.")
+                return false
+            }
+        }
+
+        val entryCount = header.stringLiteralSize / 4
+        val maxDataSize = header.stringLiteralDataSize.toLong()
+        var prevOffset = -1L
+        for (i in 0 until entryCount) {
+            val off = buffer.getInt(tableStart + i * 4).toUInt().toLong()
+            if (off > maxDataSize || off < prevOffset) {
+                issues.add("آفست مدخل #$i در جدول stringLiteral نسخه ۳۹ نامعتبر است.")
+                return false
+            }
+            prevOffset = off
+        }
+        return true
     }
 
     /**

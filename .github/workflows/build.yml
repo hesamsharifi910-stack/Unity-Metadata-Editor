@@ -3,7 +3,11 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,3 +28,9 @@ jobs:
           name: Unity-Metadata-Editor-APK
           path: "**/build/outputs/apk/debug/*.apk"
           if-no-files-found: error
+      - name: Publish GitHub Release (only on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "**/build/outputs/apk/debug/*.apk"
+          generate_release_notes: true
